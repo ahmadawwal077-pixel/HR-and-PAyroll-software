@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getCalendar = exports.getApplicantInterviews = exports.submitFeedback = exports.cancelInterview = exports.updateInterview = exports.getInterviewById = exports.getInterviews = exports.scheduleInterview = void 0;
+exports.deleteInterview = exports.rejectInterview = exports.approveInterview = exports.getCalendar = exports.getApplicantInterviews = exports.submitFeedback = exports.cancelInterview = exports.updateInterview = exports.getInterviewById = exports.getInterviews = exports.scheduleInterview = void 0;
 const Interview_1 = __importDefault(require("../models/Interview"));
 const Applicant_1 = __importDefault(require("../models/Applicant"));
 const Pipeline_1 = __importDefault(require("../models/Pipeline"));
@@ -12,6 +12,18 @@ const scheduleInterview = async (req, res) => {
         const { applicant, job, type, interviewers, dateTime, duration, location, meetingLink } = req.body;
         const company = req.user.company;
         const scheduledBy = req.user._id;
+        // Check if interview already exists for this applicant
+        const existingInterview = await Interview_1.default.findOne({
+            applicant,
+            company,
+            status: { $in: ['scheduled', 'completed'] }
+        });
+        if (existingInterview) {
+            return res.status(400).json({
+                success: false,
+                message: 'This user has already been scheduled for an interview.'
+            });
+        }
         const interview = new Interview_1.default({
             applicant,
             job,
@@ -181,3 +193,89 @@ const getCalendar = async (req, res) => {
     }
 };
 exports.getCalendar = getCalendar;
+const approveInterview = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const company = req.user.company;
+        const interview = await Interview_1.default.findOne({ _id: id, company });
+        if (!interview)
+            return res.status(404).json({ success: false, message: 'Interview not found' });
+        const applicantId = interview.applicant;
+        const jobId = interview.job;
+        // Update applicant status to offer
+        await Applicant_1.default.findByIdAndUpdate(applicantId, { status: 'offer' });
+        // Update pipeline: first pull old entry, then push new one
+        await Pipeline_1.default.updateOne({ job: jobId }, { $pull: { applicants: { applicant: applicantId } } });
+        await Pipeline_1.default.updateOne({ job: jobId }, {
+            $push: { applicants: { applicant: applicantId, stage: 'offer', movedAt: new Date() } },
+            $inc: { offerCount: 1, interviewCount: -1 }
+        });
+        // Mark interview as completed
+        interview.status = 'completed';
+        await interview.save();
+        await interview.populate('applicant', 'firstName lastName');
+        await interview.populate('job', 'title');
+        res.status(200).json({ success: true, data: interview, message: 'Applicant approved and moved to offer stage' });
+    }
+    catch (error) {
+        console.error('Approve interview error:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+exports.approveInterview = approveInterview;
+const rejectInterview = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const company = req.user.company;
+        const interview = await Interview_1.default.findOne({ _id: id, company });
+        if (!interview)
+            return res.status(404).json({ success: false, message: 'Interview not found' });
+        const applicantId = interview.applicant;
+        const jobId = interview.job;
+        // Update applicant status to rejected
+        await Applicant_1.default.findByIdAndUpdate(applicantId, { status: 'rejected' });
+        // Update pipeline: first pull old entry, then push new one
+        await Pipeline_1.default.updateOne({ job: jobId }, { $pull: { applicants: { applicant: applicantId } } });
+        await Pipeline_1.default.updateOne({ job: jobId }, {
+            $push: { applicants: { applicant: applicantId, stage: 'rejected', movedAt: new Date() } },
+            $inc: { rejectedCount: 1, interviewCount: -1 }
+        });
+        // Mark interview as completed
+        interview.status = 'completed';
+        await interview.save();
+        await interview.populate('applicant', 'firstName lastName');
+        await interview.populate('job', 'title');
+        res.status(200).json({ success: true, data: interview, message: 'Applicant rejected and moved to rejected stage' });
+    }
+    catch (error) {
+        console.error('Reject interview error:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+exports.rejectInterview = rejectInterview;
+const deleteInterview = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const company = req.user.company;
+        const interview = await Interview_1.default.findOne({ _id: id, company });
+        if (!interview) {
+            return res.status(404).json({ success: false, message: 'Interview not found' });
+        }
+        const applicantId = interview.applicant;
+        const jobId = interview.job;
+        // Delete the interview
+        await Interview_1.default.findByIdAndDelete(id);
+        // Update pipeline to remove the applicant from interview stage if interview was scheduled
+        if (interview.status === 'scheduled') {
+            await Pipeline_1.default.updateOne({ job: jobId }, { $pull: { applicants: { applicant: applicantId } } });
+            // Revert applicant status back to shortlisted
+            await Applicant_1.default.findByIdAndUpdate(applicantId, { status: 'shortlisted' });
+        }
+        res.status(200).json({ success: true, message: 'Interview deleted successfully' });
+    }
+    catch (error) {
+        console.error('Delete interview error:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+exports.deleteInterview = deleteInterview;

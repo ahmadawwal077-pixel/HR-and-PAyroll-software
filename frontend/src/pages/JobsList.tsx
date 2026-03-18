@@ -367,7 +367,7 @@ export default function JobsList() {
                     {job.salary?.min && job.salary?.max && (
                       <div className="flex items-center gap-2 text-sm">
                         <CurrencyDollar size={16} className="text-blue-600 flex-shrink-0" />
-                        <span className="text-slate-700 font-medium">${job.salary.min.toLocaleString()}-${job.salary.max.toLocaleString()}</span>
+                        <span className="text-slate-700 font-medium">₦{job.salary.min.toLocaleString()}-₦{job.salary.max.toLocaleString()}</span>
                       </div>
                     )}
                     <div className="flex items-center gap-2 text-sm">

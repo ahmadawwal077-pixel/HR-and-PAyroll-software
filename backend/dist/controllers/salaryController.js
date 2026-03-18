@@ -5,6 +5,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getSalaryReport = exports.deleteSalary = exports.updateSalary = exports.getCurrentSalary = exports.listSalaryByEmployee = exports.createSalary = void 0;
 const Salary_1 = __importDefault(require("../models/Salary"));
+const payrollDeductionEngine_1 = require("../services/payrollDeductionEngine");
 const createSalary = async (req, res) => {
     try {
         const { employee, baseSalary, allowances, deductions } = req.body;
@@ -94,13 +95,27 @@ const getSalaryReport = async (req, res) => {
         const salaries = await Salary_1.default.find({ company, endDate: { $exists: false } })
             .populate('employee')
             .sort({ baseSalary: -1 });
-        const totalPayroll = salaries.reduce((sum, s) => sum + (s.baseSalary + (s.allowances || 0)), 0);
-        const avgSalary = totalPayroll / salaries.length;
+        const enrichedSalaries = await Promise.all(salaries.map(async (s) => {
+            const base = Number(s.baseSalary.toFixed(2));
+            const deductionResult = await (0, payrollDeductionEngine_1.applyDeductions)(base, company);
+            const gross = Number((base + (s.allowances || 0)).toFixed(2));
+            const totalDeduction = Number((deductionResult.totalDeduction + (s.deductions || 0)).toFixed(2));
+            const netSalary = Number((gross - totalDeduction).toFixed(2));
+            return {
+                ...s.toObject(),
+                grossSalary: gross,
+                deductionsApplied: deductionResult.deductions,
+                totalDeductions: totalDeduction,
+                netSalary
+            };
+        }));
+        const totalPayroll = enrichedSalaries.reduce((sum, s) => sum + (s.netSalary || 0), 0);
+        const avgSalary = enrichedSalaries.length > 0 ? totalPayroll / enrichedSalaries.length : 0;
         res.json({
-            total: salaries.length,
+            total: enrichedSalaries.length,
             totalPayroll,
             avgSalary,
-            salaries
+            salaries: enrichedSalaries
         });
     }
     catch (err) {

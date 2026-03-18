@@ -9,26 +9,34 @@ import ChartCard from '../components/ChartCard'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import { CurrencyDollar, TrendUp, Users } from 'phosphor-react'
 import LoadingSpinner from '../components/LoadingSpinner'
+import { formatNaira } from '../utils/currency'
 
 export default function SalaryManagement(){
   const [salaries, setSalaries] = useState<any[]>([])
   const [employees, setEmployees] = useState<any[]>([])
+  const [deductionRules, setDeductionRules] = useState<any[]>([])
   const [showForm, setShowForm] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [form, setForm] = useState({ employee: '', baseSalary: 0, allowances: 0, deductions: 0 })
+  const [selectedSalary, setSelectedSalary] = useState<any>(null)
+  const [computedDeductions, setComputedDeductions] = useState<{ deductions: any[]; totalDeduction: number }>({ deductions: [], totalDeduction: 0 })
+  const [form, setForm] = useState({ _id: '', employee: '', baseSalary: 0, allowances: 0, deductions: 0 })
 
   useEffect(()=>{
     loadData()
   },[])
 
   const loadData = async () => {
-    try{
+    try {
       setLoading(true)
-      const sres = await client.get('/api/salaries/report/payroll')
+      const [sres, eres, dres] = await Promise.all([
+        client.get('/api/salaries/report/payroll'),
+        client.get('/api/employees', { params: { limit: 100 } }),
+        client.get('/api/deductions')
+      ])
       setSalaries(sres.data.salaries || [])
-      const eres = await client.get('/api/employees', { params: { limit: 100 } })
       setEmployees(eres.data.data || [])
-    }catch(err){ 
+      setDeductionRules(dres.data || [])
+    } catch (err) {
       console.error(err)
     } finally {
       setLoading(false)
@@ -37,18 +45,53 @@ export default function SalaryManagement(){
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    try{
-      await client.post('/api/salaries', form)
-      setForm({ employee: '', baseSalary: 0, allowances: 0, deductions: 0 })
+    try {
+const base = Number(form.baseSalary || 0)
+    const calc = await client.get('/api/deductions/apply/gross', { params: { baseSalary: base } })
+      const deductions = calc.data.totalDeduction || 0
+      const payload = { employee: form.employee, baseSalary: form.baseSalary, allowances: form.allowances, deductions }
+
+      if (form._id) {
+        await client.put(`/api/salaries/${form._id}`, payload)
+      } else {
+        await client.post('/api/salaries', payload)
+      }
+
+      setForm({ _id: '', employee: '', baseSalary: 0, allowances: 0, deductions: 0 })
+      setSelectedSalary(null)
+      setComputedDeductions({ deductions: [], totalDeduction: 0 })
       setShowForm(false)
       loadData()
-    }catch(err){ console.error(err); alert('Save failed') }
+    } catch (err) {
+      console.error(err)
+      alert('Save failed')
+    }
   }
 
-  const totalPayroll = salaries.reduce((sum, s) => sum + (s.baseSalary + (s.allowances || 0) - (s.deductions || 0)), 0)
+  const totalPayroll = salaries.reduce((sum, s) => sum + (s.netSalary || 0), 0)
   const avgSalary = salaries.length > 0 ? totalPayroll / salaries.length : 0
   const totalAllowances = salaries.reduce((sum, s) => sum + (s.allowances || 0), 0)
-  const totalDeductions = salaries.reduce((sum, s) => sum + (s.deductions || 0), 0)
+  const totalDeductions = salaries.reduce((sum, s) => sum + (s.totalDeductions || 0), 0)
+
+  const calculateDeductions = async (gross: number) => {
+    if (isNaN(gross) || gross < 0) {
+      setComputedDeductions({ deductions: [], totalDeduction: 0 })
+      return
+    }
+
+    try {
+      const result = await client.get('/api/deductions/apply/gross', { params: { grossSalary: gross } })
+      setComputedDeductions(result.data)
+    } catch (error) {
+      console.error('Deduction calculation error', error)
+      setComputedDeductions({ deductions: [], totalDeduction: 0 })
+    }
+  }
+
+  React.useEffect(() => {
+    const gross = form.baseSalary + form.allowances
+    calculateDeductions(gross)
+  }, [form.baseSalary, form.allowances])
 
   // Chart data
   const salaryData = salaries.slice(0, 10).map(s => ({
@@ -94,21 +137,21 @@ export default function SalaryManagement(){
             />
             <StatCard
               title="Total Payroll"
-              value={`$${totalPayroll.toLocaleString('en-US', { maximumFractionDigits: 0 })}`}
+              value={formatNaira(totalPayroll)}
               icon={<CurrencyDollar size={24} />}
               iconColor="green"
               subtitle="Monthly spend"
             />
             <StatCard
               title="Average Salary"
-              value={`$${avgSalary.toLocaleString('en-US', { maximumFractionDigits: 0 })}`}
+              value={formatNaira(avgSalary)}
               icon={<TrendUp size={24} />}
               iconColor="amber"
               subtitle="Per employee"
             />
             <StatCard
               title="Total Benefits"
-              value={`$${totalAllowances.toLocaleString('en-US', { maximumFractionDigits: 0 })}`}
+              value={formatNaira(totalAllowances)}
               icon={<TrendUp size={24} />}
               iconColor="purple"
               subtitle="Allowances"
@@ -140,8 +183,31 @@ export default function SalaryManagement(){
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <FormField label="Allowances" type="number" value={form.allowances} onChange={v=>setForm({...form, allowances: v as number})} />
-                <FormField label="Deductions" type="number" value={form.deductions} onChange={v=>setForm({...form, deductions: v as number})} />
+                <div>
+                  <label className="block text-sm font-semibold text-slate-900 mb-2">Estimated Deductions</label>
+                  <input
+                    type="number"
+                    value={computedDeductions.totalDeduction}
+                    readOnly
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50"
+                  />
+                </div>
               </div>
+
+              {computedDeductions.deductions.length > 0 && (
+                <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
+                  <h4 className="text-sm font-semibold mb-2">Deductions to apply</h4>
+                  <ul className="text-sm text-slate-700 space-y-1">
+                    {computedDeductions.deductions.map((item: any) => (
+                      <li key={item.id} className="flex justify-between">
+                        <span>{item.name} ({['fixed_percent', 'percentage_by_range'].includes(item.deduction_type) ? `${item.value}%` : `₦${item.value}`})</span>
+                        <span className="font-semibold text-red-600">-₦{item.amount.toLocaleString()}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <Button variant="primary">Save Salary Record</Button>
             </form>
           </div>
@@ -200,14 +266,27 @@ export default function SalaryManagement(){
                 </thead>
                 <tbody>
                   {salaries.map(s => {
-                    const net = s.baseSalary + (s.allowances || 0) - (s.deductions || 0)
                     return (
-                      <tr key={s._id} className="border-b border-slate-100 hover:bg-slate-50">
+                      <tr
+                        key={s._id}
+                        className="border-b border-slate-100 hover:bg-slate-50 cursor-pointer"
+                        onClick={() => {
+                          setSelectedSalary(s)
+                          setForm({
+                            _id: s._id,
+                            employee: s.employee?._id || s.employee,
+                            baseSalary: s.baseSalary,
+                            allowances: s.allowances || 0,
+                            deductions: s.totalDeductions || s.deductions || 0
+                          })
+                          setShowForm(true)
+                        }}
+                      >
                         <td className="px-6 py-4 text-sm text-slate-900 font-medium">{s.employee?.firstName} {s.employee?.lastName}</td>
-                        <td className="px-6 py-4 text-sm text-slate-600">${s.baseSalary.toLocaleString()}</td>
-                        <td className="px-6 py-4 text-sm text-green-600 font-medium">+${(s.allowances || 0).toLocaleString()}</td>
-                        <td className="px-6 py-4 text-sm text-red-600 font-medium">-${(s.deductions || 0).toLocaleString()}</td>
-                        <td className="px-6 py-4 text-sm font-bold text-blue-600">${net.toLocaleString()}</td>
+                        <td className="px-6 py-4 text-sm text-slate-600">{formatNaira(s.grossSalary || (s.baseSalary + (s.allowances || 0)))}</td>
+                        <td className="px-6 py-4 text-sm text-green-600 font-medium">{formatNaira(s.allowances || 0)}</td>
+                        <td className="px-6 py-4 text-sm text-red-600 font-medium">{formatNaira(s.totalDeductions || 0)}</td>
+                        <td className="px-6 py-4 text-sm font-bold text-blue-600">{formatNaira(s.netSalary || 0)}</td>
                       </tr>
                     )
                   })}
@@ -216,6 +295,29 @@ export default function SalaryManagement(){
             </div>
           )}
         </div>
+
+        {selectedSalary && (
+          <div className="mt-6 bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+            <h3 className="text-lg font-bold text-slate-900 mb-3">Payroll Details for {selectedSalary.employee?.firstName} {selectedSalary.employee?.lastName}</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-slate-700">
+              <div>Gross Salary: <strong>₦{(selectedSalary.grossSalary || 0).toLocaleString()}</strong></div>
+              <div>Net Salary: <strong>₦{(selectedSalary.netSalary || 0).toLocaleString()}</strong></div>
+              <div>Total Deduction: <strong>₦{(selectedSalary.totalDeductions || 0).toLocaleString()}</strong></div>
+            </div>
+
+            <div className="mt-4">
+              <h4 className="text-md font-semibold text-slate-800">Deductions Applied</h4>
+              <ul className="mt-2 space-y-1">
+                {(selectedSalary.deductionsApplied || []).map((d: any) => (
+                  <li key={d.id} className="flex justify-between border-b border-slate-100 py-1">
+                    <span>{d.name} ({['fixed_percent', 'percentage_by_range'].includes(d.deduction_type) ? `${d.value}%` : `₦${d.value.toLocaleString()}`})</span>
+                    <span className="font-semibold text-red-600">-₦{d.amount.toLocaleString()}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
       </div>
     </DashboardLayout>
   )

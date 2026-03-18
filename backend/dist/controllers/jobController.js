@@ -10,7 +10,7 @@ const Pipeline_1 = __importDefault(require("../models/Pipeline"));
 const Department_1 = __importDefault(require("../models/Department"));
 const createJob = async (req, res) => {
     try {
-        const { title, department, location, employmentType, experience, description, requirements, responsibilities, skills, salary, isTemplate, templateName, status } = req.body;
+        const { title, department, location, employmentType, experience, description, requirements, responsibilities, skills, salary, openPositions, isTemplate, templateName, status } = req.body;
         const company = req.user.company;
         const createdBy = req.user._id;
         // Handle department lookup or creation
@@ -36,6 +36,8 @@ const createJob = async (req, res) => {
             salary: salary && typeof salary === 'object' ? salary : { min: 0, max: 0, currency: 'USD', isVisible: false },
             status: status === 'published' ? 'published' : 'draft',
             postedDate: new Date(),
+            openPositions: openPositions || 1,
+            hiringManager: createdBy,
             company,
             createdBy,
             isTemplate,

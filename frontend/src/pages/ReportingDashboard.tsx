@@ -7,6 +7,7 @@ import ChartCard from '../components/ChartCard'
 import { PieChart, Pie, Cell, Legend, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts'
 import { ChartBar, Users, CurrencyDollar, TrendDown, Crown, CheckCircle } from 'phosphor-react'
 import LoadingSpinner from '../components/LoadingSpinner'
+import { formatNaira } from '../utils/currency'
 
 export default function ReportingDashboard(){
   const [report, setReport] = useState<any>({})
@@ -122,21 +123,21 @@ export default function ReportingDashboard(){
             />
             <StatCard
               title="Total Payroll"
-              value={`$${(report.totalPayroll || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}`}
+              value={formatNaira(report.totalPayroll || 0)}
               icon={<CurrencyDollar size={24} />}
               iconColor="green"
               subtitle="Monthly spend"
             />
             <StatCard
               title="Avg Salary"
-              value={`$${(report.avgSalary || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}`}
+              value={formatNaira(report.avgSalary || 0)}
               icon={<TrendDown size={24} />}
               iconColor="amber"
               subtitle="Per employee"
             />
             <StatCard
               title="Cost per Employee"
-              value={`$${(report.totalPayroll / emps.length || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}`}
+              value={formatNaira(report.totalPayroll / emps.length || 0)}
               icon={<CurrencyDollar size={24} />}
               iconColor="purple"
               subtitle="Monthly average"
@@ -215,7 +216,7 @@ export default function ReportingDashboard(){
                         {s.employee?.firstName} {s.employee?.lastName}
                       </td>
                       <td className="px-6 py-4 text-sm text-slate-600">{s.employee?.position || 'N/A'}</td>
-                      <td className="px-6 py-4 text-sm font-bold text-slate-900 text-right">${s.baseSalary.toLocaleString()}</td>
+                      <td className="px-6 py-4 text-sm font-bold text-slate-900 text-right">{formatNaira(s.baseSalary)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -272,7 +273,7 @@ export default function ReportingDashboard(){
                             <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs font-medium">{emp.employmentType || 'N/A'}</span>
                           </td>
                           <td className="px-6 py-4 text-sm font-semibold text-slate-900 text-right">
-                            ${salary?.baseSalary?.toLocaleString() || '0'}
+                            {salary?.baseSalary ? formatNaira(salary.baseSalary) : formatNaira(0)}
                           </td>
                           <td className="px-6 py-4 text-center">
                             {isHead ? (

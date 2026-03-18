@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import Salary from '../models/Salary';
+import { applyDeductions } from '../services/payrollDeductionEngine';
 
 export const createSalary = async (req: Request, res: Response) => {
   try {
@@ -82,15 +83,33 @@ export const getSalaryReport = async (req: Request, res: Response) => {
     const salaries = await Salary.find({ company, endDate: { $exists: false } })
       .populate('employee')
       .sort({ baseSalary: -1 });
-    
-    const totalPayroll = salaries.reduce((sum, s) => sum + (s.baseSalary + (s.allowances || 0)), 0);
-    const avgSalary = totalPayroll / salaries.length;
-    
-    res.json({ 
-      total: salaries.length, 
-      totalPayroll, 
-      avgSalary, 
-      salaries 
+
+    const enrichedSalaries = await Promise.all(
+      salaries.map(async s => {
+        const base = Number(s.baseSalary.toFixed(2));
+        const deductionResult = await applyDeductions(base, company);
+        const gross = Number((base + (s.allowances || 0)).toFixed(2));
+        const totalDeduction = Number((deductionResult.totalDeduction + (s.deductions || 0)).toFixed(2));
+        const netSalary = Number((gross - totalDeduction).toFixed(2));
+
+        return {
+          ...s.toObject(),
+          grossSalary: gross,
+          deductionsApplied: deductionResult.deductions,
+          totalDeductions: totalDeduction,
+          netSalary
+        };
+      })
+    );
+
+    const totalPayroll = enrichedSalaries.reduce((sum, s) => sum + (s.netSalary || 0), 0);
+    const avgSalary = enrichedSalaries.length > 0 ? totalPayroll / enrichedSalaries.length : 0;
+
+    res.json({
+      total: enrichedSalaries.length,
+      totalPayroll,
+      avgSalary,
+      salaries: enrichedSalaries
     });
   } catch (err) {
     console.error(err);

@@ -64,6 +64,7 @@ export default function Dashboard() {
     { label: 'Payroll', href: '/salary', icon: <CurrencyDollar size={18} /> },
     // Org Chart and Department Heads removed
     { label: 'Reports', href: '/reports', icon: <FileText size={18} /> },
+    { label: 'Deduction Rules', href: '/deductions', icon: <Briefcase size={18} /> },
     { label: 'Recruitment', href: '/recruitment/dashboard', icon: <ChartBar size={18} /> }
   ]
 

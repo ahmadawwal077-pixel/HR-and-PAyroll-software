@@ -4,6 +4,7 @@ import React from 'react'
 interface PageHeaderProps {
   title: string
   description?: string
+  subtitle?: string
   icon?: React.ReactNode
   variant?: 'blue' | 'white'
   action?: {
@@ -19,7 +20,7 @@ const variantClasses = {
   danger: 'bg-red-600 hover:bg-red-700 text-white'
 }
 
-export default function PageHeader({ title, description, icon, variant = 'blue', action }: PageHeaderProps) {
+export default function PageHeader({ title, description, subtitle, icon, variant = 'blue', action }: PageHeaderProps) {
   const headerClasses = variant === 'white' 
     ? 'bg-white border border-slate-200 rounded-xl shadow-sm hover:shadow-md transition-shadow p-6' 
     : 'bg-gradient-to-r from-blue-600 to-blue-700 rounded-lg shadow-lg p-6 text-white'
@@ -36,7 +37,7 @@ export default function PageHeader({ title, description, icon, variant = 'blue',
             {icon && <span className={iconClasses}>{icon}</span>}
             <div>
               <h1 className={`text-3xl font-bold ${titleClasses}`}>{title}</h1>
-              {description && <p className={`${descriptionClasses} mt-1`}>{description}</p>}
+              {(description || subtitle) && <p className={`${descriptionClasses} mt-1`}>{description || subtitle}</p>}
             </div>
           </div>
           {action && (

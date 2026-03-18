@@ -68,8 +68,11 @@ router.post('/interviews', auth_1.authenticate, (0, roles_1.authorize)(['COMPANY
 router.get('/interviews', auth_1.authenticate, interviewController.getInterviews);
 router.get('/interviews/:id', auth_1.authenticate, interviewController.getInterviewById);
 router.put('/interviews/:id', auth_1.authenticate, (0, roles_1.authorize)(['COMPANY_ADMIN', 'HR', 'MANAGER']), interviewController.updateInterview);
+router.delete('/interviews/:id', auth_1.authenticate, (0, roles_1.authorize)(['COMPANY_ADMIN', 'HR', 'MANAGER']), interviewController.deleteInterview);
 router.post('/interviews/:id/cancel', auth_1.authenticate, (0, roles_1.authorize)(['COMPANY_ADMIN', 'HR', 'MANAGER']), interviewController.cancelInterview);
 router.post('/interviews/:id/feedback', auth_1.authenticate, interviewController.submitFeedback);
+router.post('/interviews/:id/approve', auth_1.authenticate, (0, roles_1.authorize)(['COMPANY_ADMIN', 'HR']), interviewController.approveInterview);
+router.post('/interviews/:id/reject', auth_1.authenticate, (0, roles_1.authorize)(['COMPANY_ADMIN', 'HR']), interviewController.rejectInterview);
 router.get('/interviews/applicant/:applicantId', auth_1.authenticate, interviewController.getApplicantInterviews);
 router.get('/calendar', auth_1.authenticate, interviewController.getCalendar);
 // Offer Routes

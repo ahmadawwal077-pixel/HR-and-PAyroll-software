@@ -64,6 +64,7 @@ export default function DashboardLayout({
     { icon: <Buildings size={18} />, label: 'Departments', path: '/departments' },
     { icon: <Briefcase size={18} />, label: 'Payroll', path: '/salary' },
     { icon: <FileText size={18} />, label: 'Reports', path: '/reports' },
+    { icon: <Briefcase size={18} />, label: 'Deduction Rules', path: '/deductions' },
     { icon: <Briefcase size={18} />, label: 'Recruitment', path: '/recruitment/dashboard' }
   ]
 

@@ -11,6 +11,7 @@ import DepartmentList from './pages/DepartmentList'
 import DepartmentForm from './pages/DepartmentForm'
 import DepartmentHeads from './pages/DepartmentHeads'
 import SalaryManagement from './pages/SalaryManagement'
+import DeductionDashboard from './pages/DeductionDashboard'
 import ReportingDashboard from './pages/ReportingDashboard'
 import ManagerDashboard from './pages/ManagerDashboard'
 import TeamDirectory from './pages/TeamDirectory'
@@ -70,6 +71,7 @@ function AppContent(){
         <Route path="/departments/:id/edit" element={<ProtectedRoute><DepartmentForm/></ProtectedRoute>} />
         <Route path="/department-heads" element={<ProtectedRoute><DepartmentHeads/></ProtectedRoute>} />
         <Route path="/salary" element={<ProtectedRoute><SalaryManagement/></ProtectedRoute>} />
+        <Route path="/deductions" element={<ProtectedRoute><DeductionDashboard/></ProtectedRoute>} />
         {/* Org Chart removed */}
         <Route path="/reports" element={<ProtectedRoute><ReportingDashboard/></ProtectedRoute>} />
         

@@ -27,11 +27,9 @@ const createOffer = async (req, res) => {
         await offer.populate(['applicant', 'job', 'createdBy']);
         // Update applicant status to offer
         await Applicant_1.default.findByIdAndUpdate(applicant, { status: 'offer' });
-        // Update pipeline
-        await Pipeline_1.default.findOneAndUpdate({ job }, {
-            $pull: { 'applicants': { applicant } },
-            $push: { 'applicants': { applicant, stage: 'offer', movedAt: new Date() } }
-        });
+        // Update pipeline: first pull, then push
+        await Pipeline_1.default.updateOne({ job }, { $pull: { applicants: { applicant } } });
+        await Pipeline_1.default.updateOne({ job }, { $push: { applicants: { applicant, stage: 'offer', movedAt: new Date() } } });
         res.status(201).json({ success: true, data: offer });
     }
     catch (error) {
@@ -122,10 +120,10 @@ const acceptOffer = async (req, res) => {
             return res.status(404).json({ success: false, message: 'Offer not found' });
         // Update applicant status to hired
         await Applicant_1.default.findByIdAndUpdate(offer.applicant, { status: 'hired' });
-        // Update pipeline
-        await Pipeline_1.default.findOneAndUpdate({ job: offer.job }, {
-            $pull: { 'applicants': { applicant: offer.applicant } },
-            $push: { 'applicants': { applicant: offer.applicant, stage: 'hired', movedAt: new Date() } },
+        // Update pipeline: first pull, then push
+        await Pipeline_1.default.updateOne({ job: offer.job }, { $pull: { applicants: { applicant: offer.applicant } } });
+        await Pipeline_1.default.updateOne({ job: offer.job }, {
+            $push: { applicants: { applicant: offer.applicant, stage: 'hired', movedAt: new Date() } },
             $inc: { hiredCount: 1 }
         });
         res.status(200).json({ success: true, data: offer });
@@ -147,10 +145,11 @@ const rejectOffer = async (req, res) => {
             return res.status(404).json({ success: false, message: 'Offer not found' });
         // Update applicant status to rejected
         await Applicant_1.default.findByIdAndUpdate(offer.applicant, { status: 'rejected' });
-        // Update pipeline
-        await Pipeline_1.default.findOneAndUpdate({ job: offer.job }, {
-            $pull: { 'applicants': { applicant: offer.applicant } },
-            $push: { 'applicants': { applicant: offer.applicant, stage: 'rejected', movedAt: new Date() } }
+        // Update pipeline: first pull, then push
+        await Pipeline_1.default.updateOne({ job: offer.job }, { $pull: { applicants: { applicant: offer.applicant } } });
+        await Pipeline_1.default.updateOne({ job: offer.job }, {
+            $push: { applicants: { applicant: offer.applicant, stage: 'rejected', movedAt: new Date() } },
+            $inc: { rejectedCount: 1 }
         });
         res.status(200).json({ success: true, data: offer });
     }
